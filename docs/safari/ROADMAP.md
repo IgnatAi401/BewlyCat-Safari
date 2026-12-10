@@ -40,7 +40,7 @@
 | `README.md` | 全文 | 改写为 Safari 版说明（`merge=ours`，上游 README 改动不合入） |
 | `vite.config.ts` | `createSharedConfig()` 的 `replace()` | 定义 `__SAFARI__`（内容脚本、页面脚本、设置页） |
 | `.oxfmtrc.json` | `ignorePatterns` 末尾 | 不格式化 `safari-perf-reports/`（safari-perf-kit 在本机生成的性能报告，否则 pre-push 的 `pnpm lint` 会失败）和 `docs/safari/`（oxfmt 会把中文长表格补齐成几百字符宽） |
-| `tsdown.config.ts` | `sharedConfig` 的 `define` | 定义 `__SAFARI__`（后台、`pageLoading`、`flvPlayer`） |
+| `tsdown.config.ts` | `sharedConfig` 的 `define`、`outputOptions` 末尾 | 定义 `__SAFARI__`（后台、`pageLoading`、`flvPlayer`）；`charset: 'ascii'`：Safari 扩展背景页按浏览器默认编码（中文系统为 GBK）读取后台脚本，tsdown 默认保留中文等非 ASCII 字符，会吞掉相邻的引号或反引号，后台脚本语法错误、整个后台不启动 |
 | `src/global.d.ts` | 顶部 | 声明 `__SAFARI__` |
 | `src/manifest.ts` | `getManifest()` 末尾 | `applySafariManifest()`：版本号、注入范围（每个内容脚本拆成两条：视频页同时注入 iframe，供首页沉浸式模式使用；其余页面只注入顶层）、权限、规则集、最低 Safari 18.4 |
 | `src/logic/storage.ts` | `settings` 的 `normalize` 末尾 | `applySafariSettingsFixes()`：关闭抽屉、弹窗打开方式（含右键菜单项）与通知抽屉 |
