@@ -169,4 +169,4 @@ README 保持简短（参照旧仓库 `BewlyCat-Safari-Local` 的写法），只
 - [x] 同步上游 `v1.8.2`，发布 `v1.8.2-safari.1`
 - [x] 同步上游 `v1.8.3`，发布 `v1.8.3-safari.1`
 - [x] 同步上游 `v1.8.4`，发布 `v1.8.4-safari.1`
-- [ ] 同步上游 `v1.8.7`（构建工具换为 Vite 8 + tsdown、检查换为 oxlint/oxfmt，内容脚本与样式拆分），发布 `v1.8.7-safari.1`
+- [x] 同步上游 `v1.8.7`（构建工具换为 Vite 8 + tsdown、检查换为 oxlint/oxfmt，内容脚本与样式拆分），发布 `v1.8.7-safari.1`
