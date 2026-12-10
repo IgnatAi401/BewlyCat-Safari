@@ -38,28 +38,25 @@
 | --- | --- | --- |
 | `.gitattributes` | 末尾 | `AGENTS.md`、`CLAUDE.md`、`README.md` 使用 `merge=ours` |
 | `README.md` | 全文 | 改写为 Safari 版说明（`merge=ours`，上游 README 改动不合入） |
-| `vite.config.ts` | `replace()` | 定义 `__SAFARI__`（内容脚本、页面脚本） |
-| `vite.config.content.ts` | `css` 选项 | `scopeSafariHostSelectors()`：将通用 `:host` 限定为 `:host(#bewly)`。最初用于应对 Safari 把清单注入的 `style.css` 应用到页面所有 Shadow DOM；现在清单已不注入样式，保留作为保险 |
-| `eslint.config.mjs` | `ignores` 末尾 | 忽略 `safari-perf-reports/`（safari-perf-kit 在本机生成的性能报告，否则 pre-push 的 `pnpm lint` 会失败） |
-| `tsup.config.ts` | `define` | 定义 `__SAFARI__`（后台） |
+| `vite.config.ts` | `createSharedConfig()` 的 `replace()` | 定义 `__SAFARI__`（内容脚本、页面脚本、设置页） |
+| `.oxfmtrc.json` | `ignorePatterns` 末尾 | 不格式化 `safari-perf-reports/`（safari-perf-kit 在本机生成的性能报告，否则 pre-push 的 `pnpm lint` 会失败）和 `docs/safari/`（oxfmt 会把中文长表格补齐成几百字符宽） |
+| `tsdown.config.ts` | `sharedConfig` 的 `define` | 定义 `__SAFARI__`（后台、`pageLoading`、`flvPlayer`） |
 | `src/global.d.ts` | 顶部 | 声明 `__SAFARI__` |
 | `src/manifest.ts` | `getManifest()` 末尾 | `applySafariManifest()`：版本号、注入范围（每个内容脚本拆成两条：视频页同时注入 iframe，供首页沉浸式模式使用；其余页面只注入顶层）、权限、规则集、最低 Safari 18.4 |
 | `src/logic/storage.ts` | `settings` 的 `normalize` 末尾 | `applySafariSettingsFixes()`：关闭抽屉、弹窗打开方式（含右键菜单项）与通知抽屉 |
-| `src/composables/useDark.ts` | `syncBilibiliTheme()` 末尾 | 主题切换转交页面脚本 |
-| `src/inject/index.ts` | `COMMENT_SHADOW_STYLE_PATCHES` 末尾、`bili-comment-user-info` 更新回调开头、`message` 监听之前 | 评论区主题色样式（用户名样式单独注入，不进通用样式表，以免跳过性别/楼主/IP 属地处理）；注册 Safari 消息桥（派发 `global.themeChange`）；`installSafariAdaptedShadowStyles()`：`src/styles/adaptedStyles/shadowDom/` 中未被其他补丁覆盖的 `:host(bili-xxx)` 规则（评论标签颜色、用户卡片关注按钮悬停色）过去靠清单样式进入 Shadow DOM 生效，现在在组件创建 Shadow DOM 时直接插入，上游改这些规则时同步修改 `src/safari/adaptedShadowStyles.ts`；`deferSafariHiddenHomepageFeed()`：BewlyCat 首页接管期间暂缓被隐藏的原首页的信息流请求（原首页会连续加载 10 页推荐），切回原版首页时再发出；`updateCommentReplyTree()` 之前新增 `updateCommentReplyTreeAfterRender()`，评论组件增强回调中的 3 处调用改用它：`coalesceSafariCommentReplyTreeUpdate()` 把同一楼层同帧的重复重算合并到下一帧；`updateCommentReplyTree()` 开头 `noteSafariCommentReplyTreeUpdate()` 记录本帧已重算；`observeCommentReplyTreeLayout()` 的 ResizeObserver 回调中，本帧已重算过的楼层不再安排重算（尺寸变化来自重算自身写入的缩进） |
+| `src/composables/useDark.ts` | `syncBilibiliTheme()` 派发事件之前 | 主题切换转交页面脚本（页面脚本派发 `global.themeChange` 和 `biliThemeChange`，见 `src/safari/pageBridge.ts`） |
+| `src/inject/index.ts` | `COMMENT_SHADOW_STYLE_PATCHES` 末尾、`bili-comment-user-info` 更新回调开头、`message` 监听之前 | 评论区主题色样式（用户名样式单独注入，不进通用样式表，以免跳过性别/楼主/IP 属地处理）；注册 Safari 消息桥（派发 `global.themeChange`、`biliThemeChange`）；`installSafariAdaptedShadowStyles()`：`src/styles/adaptedStyles/shadowDom/` 中未被其他补丁覆盖的 `:host(bili-xxx)` 规则（评论标签颜色、用户卡片关注按钮悬停色）过去靠清单样式进入 Shadow DOM 生效，现在在组件创建 Shadow DOM 时直接插入，上游改这些规则时同步修改 `src/safari/adaptedShadowStyles.ts`；`deferSafariHiddenHomepageFeed()`：BewlyCat 首页接管期间暂缓被隐藏的原首页的信息流请求（原首页会连续加载 10 页推荐），切回原版首页时再发出；`updateCommentReplyTree()` 之前新增 `updateCommentReplyTreeAfterRender()`，评论组件增强回调中的 3 处调用改用它：`coalesceSafariCommentReplyTreeUpdate()` 把同一楼层同帧的重复重算合并到下一帧；`updateCommentReplyTree()` 开头 `noteSafariCommentReplyTreeUpdate()` 记录本帧已重算；`observeCommentReplyTreeLayout()` 的 ResizeObserver 回调中，本帧已重算过的楼层不再安排重算（尺寸变化来自重算自身写入的缩进） |
 | `src/background/index.ts` | 末尾；`syncPreventMobileRedirectRule()` 的 `updateDynamicRules` 参数 | `setupSafariUpdateCheck()`、`setupSafariSettingsPageCookieRelay()`（独立设置页的 Cookie 转发，见 `src/options/main.ts` 一行）；`adaptSafariRuleUpdate()` 改写规则 |
 | `src/background/utils.ts` | `doCachedRequest()` 中 `accountId` 赋值一行 | `getSafariAccountId()`：`cookies` API 读不到 `DedeUserID`，接口缓存改用 nav 接口的账号作为键 |
 | `src/background/appClient.ts` | `syncAppClientHeaderRules()` 的 `updateSessionRules` 参数 | `adaptSafariRuleUpdate()`：Safari 不支持正则 `\|` 和 `sec-ch-ua*` 请求头 |
 | `src/background/loginStateWatcher.ts` | `setupLoginStateWatcher()` 开头 | `setupSafariLoginStateWatcher()`：Safari 的 `cookies.onChanged` 不带 changeInfo，`cookies` API 读不到 B 站 Cookie，改用 nav 接口判断 |
-| `src/contentScripts/index.ts` | `ensureHostBundledStyles()` 中 `hostStyleEl.textContent` 赋值；`#bewly` Shadow DOM 的 `styleEl.textContent` 赋值；`setupSettingsPageBridge()` 之后；`onDOMLoaded()` 末尾 | 主文档样式：Safari 会把清单注入的样式套用到页面上每一个 Shadow DOM（评论区卡顿的主因）；上游 v1.8.4 起也改为由内容脚本把样式插到 `<html>` 最前面（`ensureHostBundledStyles()`，与 Safari 版此前自己的做法相同），Safari 版只在插入的文本上用 `getSafariHostStyleText()`；同时把 UnoCSS 的通配规则 `*, ::before, ::after { --un-… }` 换成等价的 `@property` 注册（不再给每个元素写入 50 个变量）；Shadow DOM 样式注入处（`styleEl.textContent`）用 `removeSafariUnoPreflight()` 去掉同一条规则；`setupSafariTabCookieResponder()`：应答独立设置页的 Cookie 请求；`stopSafariLiveBadgeAnimation()`：动态页「正在直播」角标的逐帧动画停在第一帧（该动画让空闲 CPU 多占约 14 个百分点）；`hideSafariPageScrollbar()`：隐藏播放页等页面的文档滚动条，避免「始终显示滚动条」时把界面往左挤；`mountSafariUpdateBanner()` |
+| `src/contentScripts/index.ts` | `mountShadowStyles()` 之前；`setupSettingsPageBridge()` 之后；`onDOMLoaded()` 末尾 | `prepareSafariShadowStyles()`：上游 v1.8.5 起样式拆为 B 站页面的宿主样式和 `#bewly` Shadow DOM 样式，UnoCSS 通配规则 `*,:before,:after,::backdrop { --un-… }` 只在 Shadow DOM 的基础样式（`chunks/shadowStyles.js` 注册的 `baseCss`）里；挂载前把它从 `baseCss` 去掉，在主文档里换成等价的 `@property` 注册（不再给每个元素写入 50 个变量）；`setupSafariTabCookieResponder()`：应答独立设置页的 Cookie 请求；`stopSafariLiveBadgeAnimation()`：动态页「正在直播」角标的逐帧动画停在第一帧（该动画让空闲 CPU 多占约 14 个百分点）；`hideSafariPageScrollbar()`：隐藏文档滚动条（上游 v1.8.5 起首页也由文档滚动），避免「始终显示滚动条」时把界面往左挤；`mountSafariUpdateBanner()` |
 | `src/components/Settings/About/About.vue` | `about-maintenance` 开头；`checkGitHubRelease()` 开头；「浏览器云同步」「版本提醒」设置组与 `about-info-card` 中链接、贡献者两节的 `v-if`；版本号链接 `href` | 「BewlyCat Safari」设置组（检查更新开关、立即检查）；不检查上游 Release（不显示 NEW 标记）；隐藏上游「新版本提醒」开关、上游 GitHub/作者主页/贡献者链接（开源协议一节照常显示）；版本号改链到本仓库 Releases |
 | `src/components/Settings/Data/Data.vue` | 「浏览器云同步」设置组的 `v-if`；`<script>` 末尾 | 隐藏依赖 Chrome 账号的「浏览器云同步」（上游 v1.8.4 从「关于」移到「数据」） |
 | `src/components/Settings/searchCatalog.ts` | 「数据」「关于」条目列表 | 设置搜索中不出现已隐藏的「浏览器云同步」「版本提醒」 |
-| `src/options/main.ts` | `bootstrap()` 开头 | `bootstrapSafariOptionsPage()`：独立设置页的 B 站 Cookie 快照（`getUserID` / `getCSRF` 依赖它）。Safari 的 `cookies` API 读不到 B 站 Cookie、`onChanged` 不带 changeInfo，改为经后台向最近访问的 B 站标签页顶层框架读取 `document.cookie`；没有打开的 B 站页面时视为未登录，设置页重新可见时再同步；同时给文档指定扩展字体栈（`var(--bew-fonts)`），否则 Safari 用默认衬线字体（中文为宋体） |
+| `src/options/main.ts` | `bootstrap()` 开头 | `bootstrapSafariOptionsPage()`：独立设置页的 B 站 Cookie 快照（`getUserID` / `getCSRF` 依赖它）。Safari 的 `cookies` API 读不到 B 站 Cookie、`onChanged` 不带 changeInfo，改为经后台向最近访问的 B 站标签页顶层框架读取 `document.cookie`；没有打开的 B 站页面时视为未登录，设置页重新可见时再同步；挂载前与上游一样调用 `setActiveLocale()` 载入语言包；同时给文档指定扩展字体栈（`var(--bew-fonts)`），否则 Safari 用默认衬线字体（中文为宋体） |
 | `src/contentScripts/views/Home/components/VersionReminder.vue` | `shouldShowReminder` 开头 | 隐藏上游首页「新版本说明」按钮，只保留 Safari 版自己的更新提示 |
-| `src/components/Picture.vue`、`src/components/LazyPicture.vue` | 模板中的 `<source>` 与 `<img :src>`；`LazyPicture` 的 `imageSrc` 与 `isCurrentImage()` 的 `src` 比较 | `getSafariPictureImageSrc()`：不渲染 `<source>`，`<img>` 直接加载 AVIF。WebKit 增删 `src`/`srcset` 时立即重新选源，原写法同一张图会请求 3～4 次 |
-| `src/contentScripts/features/scrollBridge.ts` | `handleViewportScroll()` 中同步 `window.scrollTo` 之前 | 首页滚动时不再每帧把位置同步到文档，停止滚动后同步一次（每帧同步占滚动时主线程约 12%） |
-| `src/contentScripts/views/App.vue` | `scrollViewportRef` 的 `watch` 回调开头 | `hideSafariScrollViewportScrollbar()`：主界面滚动容器的 `scrollbar-gutter: stable` 在 Safari「始终显示滚动条」时一直占位、把界面往左挤，隐藏滚动条并取消预留宽度 |
+| `src/components/Picture.vue`、`src/components/LazyPicture.vue` | 模板中的 `<source>` 与 `<img :src>` | `getSafariPictureImageSrc()`：不渲染 `<source>`，`<img>` 直接加载 AVIF。WebKit 增删 `src`/`srcset` 时立即重新选源，原写法同一张图会请求 3～4 次 |
 | `src/components/SearchBar/SearchBar.vue` | 模板根元素 `#search-wrap` 的 `@mousedown` | `keepSafariSearchInputFocus()`：Safari 点击链接/按钮不获得焦点，按下鼠标时输入框失焦、下拉框收起，搜索记录、热搜、联想词和清空按钮点击无效；在这些区域按下时保持输入框焦点 |
 
 各接入点同时有对应的 `import` 行；对应实现均在 `src/safari/`。
@@ -93,7 +90,7 @@
 1. `git fetch upstream --tags`；更新 `main`：`git switch main && git merge --ff-only upstream/main && git push`（或在 GitHub 点「Sync fork」）。
 2. `git switch safari && git merge <上游新标签>`，提交信息 `merge: 同步上游 vX.Y.Z`。
 3. 解决冲突时对照「接入点清单」；上游新增的功能要判断在 Safari 下是否可用（是否依赖 iframe、抽屉、`scripting` 权限等），不可用的在 `src/safari/` 里关闭。
-4. `pnpm install --frozen-lockfile`，`pnpm typecheck`，`pnpm build-safari`。
+4. `pnpm install --frozen-lockfile`，`pnpm lint`，`pnpm typecheck`，`pnpm build-safari`。上游从 v1.8.5 起用 oxfmt 统一格式，`src/safari/` 和接入点代码也要用 `pnpm exec oxfmt` 格式化，否则 pre-push 检查不通过。
 5. 按第 6 节测试清单在 Safari 中实测，通过后重置 `SAFARI_REVISION` 为 1，按第 4 节发布 Release。
 
 ## 6. 推送前测试清单
@@ -128,7 +125,7 @@
 2026-11-12 排查后剩下的两项，按收益排序。背景数据和量法见 `DEVLOG.md` 同日记录。当时登录态视频页边滚动边加载评论：新构建约 55 fps、长任务约 370 ms，无扩展 58 fps、165 ms。
 
 - [ ] **评论区增强脚本**：页面脚本里评论增强回调在 6 秒滚动中约 130 ms（约 280 次组件增强 91 ms，约 20 次回复树合并重算 41 ms）。已试过无效的做法：整帧批处理（先统一写缩进、再统一读位置、最后统一画线）、样式在 `attachShadow` 时提前注入、缩进变量注册为不继承、引导线结果相同就保留旧 SVG、去掉下一帧补算（会缺线）。还没试的方向：屏幕外的楼层先不重算，进入视口附近再算；`observeCommentReplyTreeLayout()` 每次重算都遍历整个楼层的所有 Shadow DOM 两遍并观察几十个元素，可以只在节点集合变化时重建。
-- [ ] **内容脚本体积**：`index.global.js` 约 4 MB（其中 1.1 MB 是内嵌的样式文本，同一份文本要在主文档和 `#bewly` 各解析一次），视频页加载时注入和解析约多 100～200 ms，有扩展时首次出画面约 900～1100 ms，无扩展 642 ms。方向：视频页等非首页页面用不到首页界面的大部分代码和样式，拆成按需加载；主文档只需要适配 B 站页面的那部分样式，不需要整份。要改构建方式（`vite.config.content.ts`），会提高与上游合并的成本，动手前先评估。
+- [ ] **内容脚本体积（待重新测量）**：上游 v1.8.5 起内容脚本改为小启动脚本 `index.global.js` 加按需加载的 ES 模块分块，样式也拆成宿主样式（`chunks/contentHostStyles.js`）和 Shadow DOM 样式，基本就是下面说的方向；同步 v1.8.7 后重新量视频页首次出画面，达标就划掉这项。以下为 v1.8.4 时的数据：`index.global.js` 约 4 MB（其中 1.1 MB 是内嵌的样式文本，同一份文本要在主文档和 `#bewly` 各解析一次），视频页加载时注入和解析约多 100～200 ms，有扩展时首次出画面约 900～1100 ms，无扩展 642 ms。方向：视频页等非首页页面用不到首页界面的大部分代码和样式，拆成按需加载；主文档只需要适配 B 站页面的那部分样式，不需要整份。要改构建方式（`vite.config.content.ts`），会提高与上游合并的成本，动手前先评估。
 - [ ] **请求规则匹配（未能复现）**：部分自动化会话里页面每个请求在主线程多花 1～9 ms（随网址长度增长），另一些会话没有。2026-11-12 在日常使用的 Safari 中自测为 0.4 ms，不在变慢状态，暂不处理。自测片段和已排除的因素见 `DEVLOG.md`。
 
 ## 7. 用户如何使用与更新
@@ -172,3 +169,4 @@ README 保持简短（参照旧仓库 `BewlyCat-Safari-Local` 的写法），只
 - [x] 同步上游 `v1.8.2`，发布 `v1.8.2-safari.1`
 - [x] 同步上游 `v1.8.3`，发布 `v1.8.3-safari.1`
 - [x] 同步上游 `v1.8.4`，发布 `v1.8.4-safari.1`
+- [ ] 同步上游 `v1.8.7`（构建工具换为 Vite 8 + tsdown、检查换为 oxlint/oxfmt，内容脚本与样式拆分），发布 `v1.8.7-safari.1`

@@ -23,7 +23,7 @@
 
 ## 检查与验证
 
-- 静态检查：`pnpm exec eslint <相关文件>`、`pnpm typecheck`；改动 Safari 构建相关内容时运行 `pnpm build-safari`，产物在 `extension-safari/`。
+- 静态检查：`pnpm lint`（oxlint 和 oxfmt 格式检查，`pnpm exec oxfmt <文件>` 自动格式化）、`pnpm typecheck`；改动 Safari 构建相关内容时运行 `pnpm build-safari`，产物在 `extension-safari/`。
 - 每个 Release 附上 `extension-safari/` 打包的构建压缩包，用户下载后直接加载；`extension-safari/` 和压缩包不提交进 Git。版本号、打包与 Release 规则见路线图第 4 节。
 - 结束时说明改动、实际运行的检查及结果、未解决事项。
 
