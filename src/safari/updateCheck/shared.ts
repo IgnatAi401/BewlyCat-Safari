@@ -2,7 +2,8 @@ import browser from 'webextension-polyfill'
 
 export const SAFARI_REPO_URL = 'https://github.com/IgnatAi401/BewlyCat-Safari'
 export const SAFARI_RELEASES_URL = `${SAFARI_REPO_URL}/releases`
-export const SAFARI_LATEST_RELEASE_API = 'https://api.github.com/repos/IgnatAi401/BewlyCat-Safari/releases/latest'
+export const SAFARI_LATEST_RELEASE_API =
+  'https://api.github.com/repos/IgnatAi401/BewlyCat-Safari/releases/latest'
 
 export const UPDATE_GET_STATE_MESSAGE = 'bewly-safari:update:get-state'
 export const UPDATE_CHECK_NOW_MESSAGE = 'bewly-safari:update:check-now'
@@ -48,8 +49,7 @@ export interface SafariUpdateState {
 
 // 标签 vX.Y.Z-safari.N 对应扩展版本号 X.Y.Z.N。
 export function parseSafariTag(tag: unknown): string | undefined {
-  if (typeof tag !== 'string')
-    return undefined
+  if (typeof tag !== 'string') return undefined
   const match = /^v?(\d+)\.(\d+)\.(\d+)-safari\.(\d+)$/.exec(tag.trim())
   return match ? match.slice(1).map(Number).join('.') : undefined
 }
@@ -59,14 +59,16 @@ export function compareVersions(a: string, b: string): number {
   const right = b.split('.').map(Number)
   for (let i = 0; i < Math.max(left.length, right.length); i++) {
     const diff = (left[i] || 0) - (right[i] || 0)
-    if (diff !== 0)
-      return diff > 0 ? 1 : -1
+    if (diff !== 0) return diff > 0 ? 1 : -1
   }
   return 0
 }
 
 export function normalizePrefs(value: unknown): SafariUpdatePrefs {
-  const record = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
+  const record = (typeof value === 'object' && value !== null ? value : {}) as Record<
+    string,
+    unknown
+  >
   return {
     enabled: record.enabled !== false,
     ignoredVersion: typeof record.ignoredVersion === 'string' ? record.ignoredVersion : undefined,
@@ -80,7 +82,7 @@ export async function readPrefs(): Promise<SafariUpdatePrefs> {
 }
 
 export async function updatePrefs(patch: Partial<SafariUpdatePrefs>): Promise<SafariUpdatePrefs> {
-  const prefs = { ...await readPrefs(), ...patch }
+  const prefs = { ...(await readPrefs()), ...patch }
   await browser.storage.local.set({ [UPDATE_PREFS_KEY]: prefs })
   return prefs
 }
@@ -103,7 +105,12 @@ export interface SafariUpdateCopy {
 
 export function getSafariUpdateCopy(locale: string): SafariUpdateCopy {
   const normalized = locale.toLowerCase()
-  if (normalized === 'cmn-tw' || normalized === 'jyut' || normalized.startsWith('zh-tw') || normalized.startsWith('zh-hk')) {
+  if (
+    normalized === 'cmn-tw' ||
+    normalized === 'jyut' ||
+    normalized.startsWith('zh-tw') ||
+    normalized.startsWith('zh-hk')
+  ) {
     return {
       title: 'BewlyCat Safari 版有新版本 v{version}',
       description: '臨時擴充功能無法自動更新，請下載新版本壓縮檔並重新加入。',
@@ -139,7 +146,8 @@ export function getSafariUpdateCopy(locale: string): SafariUpdateCopy {
   }
   return {
     title: 'BewlyCat for Safari v{version} is available',
-    description: 'Temporary extensions cannot update themselves. Download the new zip from the release and re-add the extension.',
+    description:
+      'Temporary extensions cannot update themselves. Download the new zip from the release and re-add the extension.',
     view: 'View update',
     ignore: 'Skip this version',
     later: 'Remind me later',

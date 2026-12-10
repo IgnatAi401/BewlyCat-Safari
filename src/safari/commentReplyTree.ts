@@ -27,16 +27,17 @@ export function isSafariCommentReplyTreeUpdatedThisFrame(component: object): boo
 }
 
 // 返回 true 表示本次重算已合并到下一帧，调用方应直接返回。
-export function coalesceSafariCommentReplyTreeUpdate(component: object, update: () => void): boolean {
-  if (!isSafariCommentReplyTreeUpdatedThisFrame(component))
-    return false
+export function coalesceSafariCommentReplyTreeUpdate(
+  component: object,
+  update: () => void,
+): boolean {
+  if (!isSafariCommentReplyTreeUpdatedThisFrame(component)) return false
 
   if (!trailingUpdates.has(component)) {
     trailingUpdates.add(component)
     requestAnimationFrame(() => {
       trailingUpdates.delete(component)
-      if ((component as Node).isConnected !== false)
-        update()
+      if ((component as Node).isConnected !== false) update()
     })
   }
   return true

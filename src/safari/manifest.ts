@@ -1,8 +1,8 @@
 // 由 manifest 生成脚本在 Node 中导入，只能使用相对路径且不能依赖扩展 API。
 import type { Manifest } from 'webextension-polyfill'
 
-import { CONTENT_SCRIPT_EXCLUDE_MATCHES } from '../constants/contentScript'
-import { getSafariExtensionVersion } from './version'
+import { CONTENT_SCRIPT_EXCLUDE_MATCHES } from '../constants/contentScript.ts'
+import { getSafariExtensionVersion } from './version.ts'
 
 // 只注入 BewlyCat 实际接管的页面。iframe 只注入视频页（供首页沉浸式模式使用），
 // 其余页面不注入 iframe（抽屉、弹窗打开方式因此不可用）。
@@ -36,21 +36,38 @@ const SAFARI_MAIN_SITE_PATH_MATCHES = [
 ]
 
 // 主站多语言页面在路径前加语言段（如 /ja/video/...），与 src/utils/bilibiliLocale.ts 的列表保持一致。
-const BILIBILI_LOCALE_PATH_SEGMENTS = ['en', 'th', 'vi', 'id', 'ja', 'zh-hant', 'zh-hans', 'ar', 'pt', 'es', 'tr', 'ru', 'ms']
+const BILIBILI_LOCALE_PATH_SEGMENTS = [
+  'en',
+  'th',
+  'vi',
+  'id',
+  'ja',
+  'zh-hant',
+  'zh-hans',
+  'ar',
+  'pt',
+  'es',
+  'tr',
+  'ru',
+  'ms',
+]
 
 const MAIN_SITE_ORIGIN_MATCH = '*://www.bilibili.com'
 
 function withLocalePaths(matches: string[]) {
-  return matches.flatMap(match => [
+  return matches.flatMap((match) => [
     match,
-    ...BILIBILI_LOCALE_PATH_SEGMENTS.map(locale => `${MAIN_SITE_ORIGIN_MATCH}/${locale}${match.slice(MAIN_SITE_ORIGIN_MATCH.length)}`),
+    ...BILIBILI_LOCALE_PATH_SEGMENTS.map(
+      (locale) =>
+        `${MAIN_SITE_ORIGIN_MATCH}/${locale}${match.slice(MAIN_SITE_ORIGIN_MATCH.length)}`,
+    ),
   ])
 }
 
 const SAFARI_CONTENT_SCRIPT_MATCHES = [
   ...withLocalePaths(SAFARI_MAIN_SITE_PATH_MATCHES),
   // 多语言首页的 /ja（不带结尾斜杠）。
-  ...BILIBILI_LOCALE_PATH_SEGMENTS.map(locale => `${MAIN_SITE_ORIGIN_MATCH}/${locale}`),
+  ...BILIBILI_LOCALE_PATH_SEGMENTS.map((locale) => `${MAIN_SITE_ORIGIN_MATCH}/${locale}`),
   '*://search.bilibili.com/*',
   '*://t.bilibili.com/*',
   '*://space.bilibili.com/*',
@@ -70,16 +87,19 @@ const SAFARI_CONTENT_SCRIPT_EXCLUDE_MATCHES = [
   '*://t.bilibili.com/pages/nav*',
 ]
 
-export function applySafariManifest(manifest: Manifest.WebExtensionManifest, upstreamVersion: string) {
+export function applySafariManifest(
+  manifest: Manifest.WebExtensionManifest,
+  upstreamVersion: string,
+) {
   manifest.version = getSafariExtensionVersion(upstreamVersion)
 
   // Safari 需要带主机权限的变体，请求头规则才会作用于 B 站接口。
-  manifest.permissions = manifest.permissions?.map(permission =>
+  manifest.permissions = manifest.permissions?.map((permission) =>
     permission === 'declarativeNetRequest' ? 'declarativeNetRequestWithHostAccess' : permission,
   )
 
   // 每个脚本拆成两条：其余页面只注入顶层，视频页同时注入 iframe；两组匹配不重叠，避免重复注入。
-  manifest.content_scripts = manifest.content_scripts?.flatMap(script => [
+  manifest.content_scripts = manifest.content_scripts?.flatMap((script) => [
     {
       ...script,
       matches: [...SAFARI_CONTENT_SCRIPT_MATCHES],
@@ -96,8 +116,7 @@ export function applySafariManifest(manifest: Manifest.WebExtensionManifest, ups
 
   const record = manifest as Record<string, any>
   for (const resource of record.declarative_net_request?.rule_resources ?? []) {
-    if (resource.path === 'assets/rules.json')
-      resource.path = 'assets/rules-safari.json'
+    if (resource.path === 'assets/rules.json') resource.path = 'assets/rules-safari.json'
   }
 
   record.browser_specific_settings = {

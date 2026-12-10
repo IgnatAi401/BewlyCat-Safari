@@ -10,8 +10,7 @@ export function applySafariSettingsFixes(record: Record<string, any>) {
     const momentsDockItem = Array.isArray(record.dockItemsConfig)
       ? record.dockItemsConfig.find((item: any) => item?.page === 'Moments')
       : null
-    if (momentsDockItem)
-      momentsDockItem.useOriginalBiliPage = false
+    if (momentsDockItem) momentsDockItem.useOriginalBiliPage = false
     record.safariRestoredFeatureProfileVersion = 1
   }
 

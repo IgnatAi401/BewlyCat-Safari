@@ -9,12 +9,20 @@ export function requestSafariBilibiliThemeChange(theme: 'dark' | 'light') {
 
 export function setupSafariPageMessageBridge() {
   window.addEventListener('message', (event) => {
-    if (event.source !== window || !event.data || typeof event.data !== 'object')
-      return
+    if (event.source !== window || !event.data || typeof event.data !== 'object') return
 
     const { type, theme } = event.data
-    if (type === THEME_CHANGE_REQUEST && (theme === 'dark' || theme === 'light'))
-      window.dispatchEvent(new CustomEvent('global.themeChange', { detail: theme }))
+    if (type !== THEME_CHANGE_REQUEST || (theme !== 'dark' && theme !== 'light')) return
+
+    // 与上游 syncBilibiliTheme() 派发的事件保持一致（biliThemeChange 供课堂播放页使用）。
+    window.dispatchEvent(new CustomEvent('global.themeChange', { detail: theme }))
+    document.dispatchEvent(
+      new CustomEvent('biliThemeChange', {
+        detail: { theme },
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
   })
 }
 
@@ -30,7 +38,7 @@ export const SAFARI_COMMENT_USER_INFO_STYLE_PATCH = {
 }
 
 // 评论区链接跟随主题色。
-export const SAFARI_COMMENT_SHADOW_STYLE_PATCHES: Record<string, { id: string, css: string }> = {
+export const SAFARI_COMMENT_SHADOW_STYLE_PATCHES: Record<string, { id: string; css: string }> = {
   'bili-rich-text': {
     id: 'bewly-comment-rich-text-style',
     css: `

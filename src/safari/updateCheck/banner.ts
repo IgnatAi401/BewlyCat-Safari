@@ -1,10 +1,16 @@
 import browser from 'webextension-polyfill'
 
 import { isInIframe } from '~/utils/main'
-import { getRefreshPromptLocale } from '~/utils/refreshPrompt'
+import { getRefreshPromptSettings } from '~/utils/refreshPrompt'
 
 import type { SafariUpdateCopy, SafariUpdateState } from './shared'
-import { formatCopy, getSafariUpdateCopy, UPDATE_GET_STATE_MESSAGE, UPDATE_SNOOZE_MS, updatePrefs } from './shared'
+import {
+  formatCopy,
+  getSafariUpdateCopy,
+  UPDATE_GET_STATE_MESSAGE,
+  UPDATE_SNOOZE_MS,
+  updatePrefs,
+} from './shared'
 
 const BANNER_ID = 'bewlycat-safari-update'
 
@@ -91,8 +97,7 @@ function createButton(label: string, onClick: () => void, primary = false) {
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = label
-  if (primary)
-    button.className = 'primary'
+  if (primary) button.className = 'primary'
   button.addEventListener('click', onClick)
   return button
 }
@@ -105,7 +110,8 @@ function renderBanner(state: SafariUpdateState, copy: SafariUpdateCopy) {
   const themeSource = bewlyContainer ?? document.documentElement
   const isDark = bewlyContainer
     ? bewlyContainer.classList.contains('dark')
-    : document.documentElement.classList.contains('dark') || matchMedia('(prefers-color-scheme: dark)').matches
+    : document.documentElement.classList.contains('dark') ||
+      matchMedia('(prefers-color-scheme: dark)').matches
 
   const host = document.createElement('div')
   host.id = BANNER_ID
@@ -119,8 +125,7 @@ function renderBanner(state: SafariUpdateState, copy: SafariUpdateCopy) {
   const themeStyles = getComputedStyle(themeSource)
   THEME_PROPERTIES.forEach((property) => {
     const value = themeStyles.getPropertyValue(property).trim()
-    if (value)
-      host.style.setProperty(property, value)
+    if (value) host.style.setProperty(property, value)
   })
   if (themeStyles.fontFamily)
     host.style.setProperty('font-family', themeStyles.fontFamily, 'important')
@@ -161,10 +166,14 @@ function renderBanner(state: SafariUpdateState, copy: SafariUpdateCopy) {
       void updatePrefs({ snoozedUntil: Date.now() + UPDATE_SNOOZE_MS })
       close()
     }),
-    createButton(copy.view, () => {
-      window.open(latest.url, '_blank', 'noopener')
-      close()
-    }, true),
+    createButton(
+      copy.view,
+      () => {
+        window.open(latest.url, '_blank', 'noopener')
+        close()
+      },
+      true,
+    ),
   )
   banner.append(actions)
 
@@ -173,16 +182,15 @@ function renderBanner(state: SafariUpdateState, copy: SafariUpdateCopy) {
 }
 
 export async function mountSafariUpdateBanner() {
-  if (isInIframe() || document.getElementById(BANNER_ID))
-    return
+  if (isInIframe() || document.getElementById(BANNER_ID)) return
 
   try {
-    const state = await browser.runtime.sendMessage({ type: UPDATE_GET_STATE_MESSAGE }) as SafariUpdateState | undefined
-    if (!state?.shouldNotify || !state.latest)
-      return
-    renderBanner(state, getSafariUpdateCopy(await getRefreshPromptLocale()))
-  }
-  catch {
+    const state = (await browser.runtime.sendMessage({ type: UPDATE_GET_STATE_MESSAGE })) as
+      | SafariUpdateState
+      | undefined
+    if (!state?.shouldNotify || !state.latest) return
+    renderBanner(state, getSafariUpdateCopy((await getRefreshPromptSettings()).locale))
+  } catch {
     // 检查更新失败不影响其他功能。
   }
 }

@@ -5,10 +5,8 @@
 const KEEP_FOCUS_SELECTOR = '#search-dropdown, #search-suggestion, .search-bar button'
 
 export function keepSafariSearchInputFocus(event: MouseEvent) {
-  if (!__SAFARI__ || event.button !== 0)
-    return
+  if (!__SAFARI__ || event.button !== 0) return
 
   const target = event.target
-  if (target instanceof Element && target.closest(KEEP_FOCUS_SELECTOR))
-    event.preventDefault()
+  if (target instanceof Element && target.closest(KEEP_FOCUS_SELECTOR)) event.preventDefault()
 }

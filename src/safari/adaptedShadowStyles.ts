@@ -36,8 +36,7 @@ export function installSafariAdaptedShadowStyles() {
         style.textContent = ADAPTED_SHADOW_STYLES[this.localName]
         root.appendChild(style)
       }
-    }
-    catch {
+    } catch {
       // 样式补不上只影响外观，不能影响 B 站组件创建。
     }
     return root

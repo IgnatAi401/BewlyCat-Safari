@@ -12,8 +12,7 @@ const MIN_CHECK_INTERVAL_MS = 5000
 async function hasBilibiliTabs() {
   try {
     return (await browser.tabs.query({ url: [...CONTENT_SCRIPT_MATCHES] })).length > 0
-  }
-  catch {
+  } catch {
     return false
   }
 }
@@ -28,22 +27,22 @@ export function setupSafariLoginStateWatcher(onLoginStateChanged: () => void) {
     lastCheckAt = Date.now()
     // Safari 会为任意网站的 Cookie 变化触发事件；没有 B 站页面时无需检查，
     // 但缓存的账号可能已过期，下次接口请求时重新确认。
-    if (!await hasBilibiliTabs()) {
+    if (!(await hasBilibiliTabs())) {
       setSafariLoginSnapshot(undefined)
       return
     }
     const current = await readSafariLoginSnapshot()
     setSafariLoginSnapshot(current)
-    if (current === undefined)
-      return
-    if (lastSnapshot !== undefined && current !== lastSnapshot)
-      onLoginStateChanged()
+    if (current === undefined) return
+    if (lastSnapshot !== undefined && current !== lastSnapshot) onLoginStateChanged()
     lastSnapshot = current
   }
 
   browser.cookies.onChanged.addListener(() => {
-    if (timer !== null)
-      return
-    timer = setTimeout(check, Math.max(CHECK_DELAY_MS, lastCheckAt + MIN_CHECK_INTERVAL_MS - Date.now()))
+    if (timer !== null) return
+    timer = setTimeout(
+      check,
+      Math.max(CHECK_DELAY_MS, lastCheckAt + MIN_CHECK_INTERVAL_MS - Date.now()),
+    )
   })
 }

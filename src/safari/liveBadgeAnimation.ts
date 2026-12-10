@@ -5,8 +5,7 @@ const LIVE_BADGE_STYLE_ID = 'bewly-safari-static-live-badge'
 const LIVE_BADGE_CSS = '.bili-dyn-live-users__item__living::before{animation:none!important}'
 
 export function stopSafariLiveBadgeAnimation() {
-  if (document.getElementById(LIVE_BADGE_STYLE_ID))
-    return
+  if (document.getElementById(LIVE_BADGE_STYLE_ID)) return
 
   const style = document.createElement('style')
   style.id = LIVE_BADGE_STYLE_ID

@@ -9,14 +9,11 @@ export async function readSafariLoginSnapshot(): Promise<string | undefined> {
   try {
     const response = await fetch(NAV_URL, { credentials: 'include', signal: controller.signal })
     const data = await response.json()
-    if (data?.code !== 0 && data?.code !== -101)
-      return undefined
+    if (data?.code !== 0 && data?.code !== -101) return undefined
     return data.data?.isLogin ? String(data.data.mid) : '0'
-  }
-  catch {
+  } catch {
     return undefined
-  }
-  finally {
+  } finally {
     clearTimeout(timeout)
   }
 }

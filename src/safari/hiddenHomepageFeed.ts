@@ -12,10 +12,8 @@ function isOriginalHomepageHidden(): boolean {
 }
 
 function getRequestUrl(input: RequestInfo | URL): string {
-  if (typeof input === 'string')
-    return input
-  if (input instanceof URL)
-    return input.href
+  if (typeof input === 'string') return input
+  if (input instanceof URL) return input.href
   return input.url
 }
 
@@ -24,8 +22,7 @@ let homepageShown: Promise<void> | undefined
 function waitUntilOriginalHomepageShown(): Promise<void> {
   homepageShown ??= new Promise((resolve) => {
     const observer = new MutationObserver(() => {
-      if (isOriginalHomepageHidden())
-        return
+      if (isOriginalHomepageHidden()) return
       observer.disconnect()
       homepageShown = undefined
       resolve()
@@ -41,10 +38,8 @@ function abortReason(signal: AbortSignal): unknown {
 
 // 等待期间请求被页面取消时按 fetch 的行为立即失败。
 function waitWithSignal(promise: Promise<void>, signal?: AbortSignal | null): Promise<void> {
-  if (!signal)
-    return promise
-  if (signal.aborted)
-    return Promise.reject(abortReason(signal))
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(abortReason(signal))
   return new Promise((resolve, reject) => {
     const onAbort = () => reject(abortReason(signal))
     signal.addEventListener('abort', onAbort, { once: true })
@@ -56,8 +51,7 @@ function waitWithSignal(promise: Promise<void>, signal?: AbortSignal | null): Pr
 }
 
 export function deferSafariHiddenHomepageFeed() {
-  if (window !== window.top || location.hostname !== 'www.bilibili.com')
-    return
+  if (window !== window.top || location.hostname !== 'www.bilibili.com') return
 
   const originalFetch = window.fetch
   window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
@@ -65,7 +59,8 @@ export function deferSafariHiddenHomepageFeed() {
       return originalFetch.call(this, input, init)
 
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
-    return waitWithSignal(waitUntilOriginalHomepageShown(), signal)
-      .then(() => originalFetch.call(this, input, init))
+    return waitWithSignal(waitUntilOriginalHomepageShown(), signal).then(() =>
+      originalFetch.call(this, input, init),
+    )
   }
 }
