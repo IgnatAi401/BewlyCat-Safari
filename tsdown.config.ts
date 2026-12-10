@@ -56,6 +56,9 @@ const sharedConfig: UserConfig = {
   minify: isDev ? false : { compress: true, mangle: false },
   outputOptions: {
     codeSplitting: false,
+    // Safari：扩展背景页按浏览器默认编码（中文系统为 GBK）读取后台脚本，非 ASCII 字符会吞掉相邻的
+    // 引号或反引号导致语法错误，整个后台无法启动。转义为 \uXXXX（与此前 tsup/esbuild 的默认行为一致）。
+    ...(isSafari ? { charset: 'ascii' as const } : {}),
   },
 }
 
