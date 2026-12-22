@@ -4,8 +4,8 @@ import type { Manifest } from 'webextension-polyfill'
 import { CONTENT_SCRIPT_EXCLUDE_MATCHES } from '../constants/contentScript.ts'
 import { getSafariExtensionVersion } from './version.ts'
 
-// 只注入 BewlyCat 实际接管的页面。iframe 只注入视频页（供首页沉浸式模式使用），
-// 其余页面不注入 iframe（抽屉、弹窗打开方式因此不可用）。
+// 只注入 BewlyCat 实际接管的页面。iframe 只注入视频页（供首页沉浸式模式使用）和创作中心的
+// 内嵌子页，其余页面不注入 iframe（抽屉、弹窗打开方式因此不可用）。
 const SAFARI_VIDEO_PAGE_PATH_MATCHES = [
   '*://www.bilibili.com/video/*',
   '*://www.bilibili.com/list/*',
@@ -72,19 +72,30 @@ const SAFARI_CONTENT_SCRIPT_MATCHES = [
   '*://t.bilibili.com/*',
   '*://space.bilibili.com/*',
   '*://message.bilibili.com/*',
-  '*://member.bilibili.com/platform*',
   '*://account.bilibili.com/*',
   '*://passport.bilibili.com/login*',
   '*://music.bilibili.com/pc/music-center*',
 ]
 
-const SAFARI_FRAME_CONTENT_SCRIPT_MATCHES = withLocalePaths(SAFARI_VIDEO_PAGE_PATH_MATCHES)
+// 上游 v1.8.8 起创作中心不再整页反色，深色样式要注入到每个内嵌子页（数据中心、章节编辑器等）自身，
+// 是否生效由上游 isCreativeCenterStyleOnlyIframe() 判断。
+const SAFARI_CREATIVE_CENTER_MATCHES = [
+  '*://member.bilibili.com/*',
+  '*://www.bilibili.com/web/player/index.html*',
+]
+
+const SAFARI_FRAME_CONTENT_SCRIPT_MATCHES = [
+  ...withLocalePaths(SAFARI_VIDEO_PAGE_PATH_MATCHES),
+  ...SAFARI_CREATIVE_CENTER_MATCHES,
+]
 
 const SAFARI_CONTENT_SCRIPT_EXCLUDE_MATCHES = [
   ...CONTENT_SCRIPT_EXCLUDE_MATCHES,
   '*://t.bilibili.com/vote*',
   '*://t.bilibili.com/share*',
   '*://t.bilibili.com/pages/nav*',
+  // 视频页、空间页内嵌的充电支付弹窗，不属于创作中心界面。
+  '*://member.bilibili.com/mall/*',
 ]
 
 export function applySafariManifest(
@@ -98,7 +109,7 @@ export function applySafariManifest(
     permission === 'declarativeNetRequest' ? 'declarativeNetRequestWithHostAccess' : permission,
   )
 
-  // 每个脚本拆成两条：其余页面只注入顶层，视频页同时注入 iframe；两组匹配不重叠，避免重复注入。
+  // 每个脚本拆成两条：其余页面只注入顶层，视频页和创作中心同时注入 iframe；两组匹配不重叠，避免重复注入。
   manifest.content_scripts = manifest.content_scripts?.flatMap((script) => [
     {
       ...script,
