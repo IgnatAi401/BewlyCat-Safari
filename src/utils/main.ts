@@ -712,7 +712,8 @@ export function isCreativeCenterStyleOnlyIframe(url: string = location.href): bo
     try {
       return window.parent.location.hostname === 'member.bilibili.com'
     } catch {
-      return false
+      // 创作中心外层页设置了 document.domain，Safari 会因此拦截内嵌页读取父页地址，改按祖先来源判断。
+      return __SAFARI__ && isEmbeddedInCreativeCenter()
     }
   }
 

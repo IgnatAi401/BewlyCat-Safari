@@ -45,6 +45,7 @@
 | `src/manifest.ts` | `getManifest()` 末尾 | `applySafariManifest()`：版本号、注入范围（每个内容脚本拆成两条：视频页同时注入 iframe，供首页沉浸式模式使用；创作中心 `member.bilibili.com` 与其章节编辑器 `www.bilibili.com/web/player/index.html` 同时注入 iframe，上游 v1.8.8 起深色样式要注入到每个内嵌子页自身，充电支付弹窗 `/mall/` 除外；其余页面只注入顶层）、权限、规则集、最低 Safari 18.4 |
 | `src/logic/storage.ts` | `settings` 的 `normalize` 末尾 | `applySafariSettingsFixes()`：关闭抽屉、弹窗打开方式（含右键菜单项）与通知抽屉。上游 v1.8.8 起 `normalize` 拿到的是浅拷贝，嵌套对象只能替换、不能原地修改，否则改动不会生效，类型检查也查不出来 |
 | `src/composables/useDark.ts` | `syncBilibiliTheme()` 派发事件之前 | 主题切换转交页面脚本（页面脚本派发 `global.themeChange` 和 `biliThemeChange`，见 `src/safari/pageBridge.ts`） |
+| `src/utils/main.ts` | `isCreativeCenterStyleOnlyIframe()` 的 `catch` | 创作中心外层页设置了 `document.domain`，Safari 会拦截内嵌页读取 `window.parent.location`，上游判断落入 `catch`、内嵌页（数据中心、图文管理等）保持浅色；改按 `location.ancestorOrigins` 判断。上游若改写这个函数，同步后要在登录状态下实看内嵌页 |
 | `src/inject/index.ts` | `COMMENT_SHADOW_STYLE_PATCHES` 末尾、`bili-comment-user-info` 更新回调开头、`message` 监听之前 | 评论区主题色样式（用户名样式单独注入，不进通用样式表，以免跳过性别/楼主/IP 属地处理）；注册 Safari 消息桥（派发 `global.themeChange`、`biliThemeChange`）；`installSafariAdaptedShadowStyles()`：`src/styles/adaptedStyles/shadowDom/` 中未被其他补丁覆盖的 `:host(bili-xxx)` 规则（评论标签颜色、用户卡片关注按钮悬停色）过去靠清单样式进入 Shadow DOM 生效，现在在组件创建 Shadow DOM 时直接插入，上游改这些规则时同步修改 `src/safari/adaptedShadowStyles.ts`；`deferSafariHiddenHomepageFeed()`：BewlyCat 首页接管期间暂缓被隐藏的原首页的信息流请求（原首页会连续加载 10 页推荐），切回原版首页时再发出。评论回复树的同帧合并重算自 v1.8.8 起由上游实现（`scheduleCommentReplyTreeLayoutUpdate()`），Safari 版的接入点已移除 |
 | `src/background/index.ts` | 末尾；`syncPreventMobileRedirectRule()` 的 `updateDynamicRules` 参数 | `setupSafariUpdateCheck()`、`setupSafariSettingsPageCookieRelay()`（独立设置页的 Cookie 转发，见 `src/options/main.ts` 一行）；`adaptSafariRuleUpdate()` 改写规则 |
 | `src/background/utils.ts` | `doCachedRequest()` 中 `accountId` 赋值一行 | `getSafariAccountId()`：`cookies` API 读不到 `DedeUserID`，接口缓存改用 nav 接口的账号作为键 |
@@ -59,7 +60,7 @@
 | `src/components/Picture.vue`、`src/components/LazyPicture.vue` | 模板中的 `<source>` 与 `<img :src>` | `getSafariPictureImageSrc()`：不渲染 `<source>`，`<img>` 直接加载 AVIF。WebKit 增删 `src`/`srcset` 时立即重新选源，原写法同一张图会请求 3～4 次 |
 | `src/components/SearchBar/SearchBar.vue` | 模板根元素 `#search-wrap` 的 `@mousedown` | `keepSafariSearchInputFocus()`：Safari 点击链接/按钮不获得焦点，按下鼠标时输入框失焦、下拉框收起，搜索记录、热搜、联想词和清空按钮点击无效；在这些区域按下时保持输入框焦点 |
 
-各接入点同时有对应的 `import` 行；对应实现均在 `src/safari/`。
+各接入点同时有对应的 `import` 行，对应实现均在 `src/safari/`；`src/utils/main.ts` 例外，直接复用同文件里的上游函数。
 
 ## 4. 版本号与 Release
 
