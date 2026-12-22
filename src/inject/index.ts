@@ -4,11 +4,6 @@ import injectMessages from 'virtual:bewly-inject-messages'
 import { CONTENT_SCRIPT_COMMIT } from '~/constants/contentScript'
 import { isSearchResultApiPath } from '~/constants/searchApi'
 import { installSafariAdaptedShadowStyles } from '~/safari/adaptedShadowStyles'
-import {
-  coalesceSafariCommentReplyTreeUpdate,
-  isSafariCommentReplyTreeUpdatedThisFrame,
-  noteSafariCommentReplyTreeUpdate,
-} from '~/safari/commentReplyTree'
 import { deferSafariHiddenHomepageFeed } from '~/safari/hiddenHomepageFeed'
 import {
   SAFARI_COMMENT_SHADOW_STYLE_PATCHES,
@@ -1213,6 +1208,38 @@ if (isElectronEnv) {
       writable: true,
       value: patched,
     })
+    if (
+      name === 'bili-comment-renderer' ||
+      name === 'bili-comment-reply-renderer' ||
+      name === 'bili-comments-header-renderer'
+    ) {
+      const disconnected = findCommentComponentLifecycleMethod(prototype, 'disconnectedCallback')
+      const connected = findCommentComponentLifecycleMethod(prototype, 'connectedCallback')
+      const detached = new WeakSet<HTMLElement>()
+      Object.defineProperty(prototype, 'disconnectedCallback', {
+        configurable: true,
+        writable: true,
+        value(this: HTMLElement, ...args: unknown[]) {
+          // Lit 重排节点时会在同一轮重新接入，避免注销后反复注册。
+          queueMicrotask(() => {
+            if (this.isConnected) return
+            detached.add(this)
+            commentAiFilter.release(this)
+          })
+          if (disconnected) return Reflect.apply(disconnected, this, args)
+        },
+      })
+      Object.defineProperty(prototype, 'connectedCallback', {
+        configurable: true,
+        writable: true,
+        value(this: HTMLElement, ...args: unknown[]) {
+          const result = connected && Reflect.apply(connected, this, args)
+          // 复用已经渲染过的实例时 Lit 不一定再次调用 update。
+          if (detached.delete(this)) scheduleEnhance(this)
+          return result
+        },
+      })
+    }
     Object.defineProperty(prototype, COMMENT_COMPONENT_PATCHED, {
       configurable: true,
       value: true,
@@ -3102,11 +3129,14 @@ if (isElectronEnv) {
     const treeEpoch = commentReplyTreeEpochs.get(component) ?? 0
     pendingCommentReplyTreeLayoutUpdates.add(component)
     requestAnimationFrame(() => {
-      pendingCommentReplyTreeLayoutUpdates.delete(component)
-      if (!component?.isConnected || (commentReplyTreeEpochs.get(component) ?? 0) !== treeEpoch) {
-        return
+      if ((commentReplyTreeEpochs.get(component) ?? 0) !== treeEpoch) return
+      // 分页、折叠等同步操作可能已经完成本轮更新。
+      if (!pendingCommentReplyTreeLayoutUpdates.delete(component) || !component.isConnected) return
+      try {
+        updateCommentReplyTree(component)
+      } catch (error) {
+        console.warn('[BewlyCat] Failed to update comment reply tree.', error)
       }
-      updateCommentReplyTree(component)
     })
   }
 
@@ -3152,8 +3182,6 @@ if (isElectronEnv) {
           disconnectCommentReplyTreeResizeObserver(state)
           return
         }
-        // Safari：本帧刚重算过的尺寸变化来自重算自身写入的缩进，结果已是最新，不再重算（见 src/safari/commentReplyTree.ts）。
-        if (__SAFARI__ && isSafariCommentReplyTreeUpdatedThisFrame(component)) return
         scheduleCommentReplyTreeLayoutUpdate(component)
       })
       targetList.forEach((target) => state.resizeObserver?.observe(target))
@@ -4767,6 +4795,7 @@ if (isElectronEnv) {
     }
 
     rootNodes.forEach((node) => visitNode(node, 0))
+    // 兜底遍历循环引用等没有根的分支，确保每个渲染器都恰好处理一次。
     nodes
       .filter((node) => !visitedRenderers.has(node.renderer))
       .sort(compareCommentReplyTreeNodes)
@@ -4775,19 +4804,8 @@ if (isElectronEnv) {
     return orderedNodes
   }
 
-  // 评论组件增强时调用：Safari 中同一楼层同帧的重复重算合并到下一帧（见 src/safari/commentReplyTree.ts）。
-  function updateCommentReplyTreeAfterRender(component: any) {
-    if (
-      __SAFARI__ &&
-      component &&
-      coalesceSafariCommentReplyTreeUpdate(component, () => updateCommentReplyTree(component))
-    )
-      return
-    updateCommentReplyTree(component)
-  }
-
   function updateCommentReplyTree(component: any) {
-    if (__SAFARI__ && component) noteSafariCommentReplyTreeUpdate(component)
+    pendingCommentReplyTreeLayoutUpdates.delete(component)
     const root = component?.shadowRoot as ShadowRoot | null | undefined
     if (!root) return
 
@@ -4980,13 +4998,6 @@ if (isElectronEnv) {
         show: showOffpageLabel,
       })
     })
-    // 未进入树序的节点恢复显示
-    replyRenderers.forEach((replyRenderer) => {
-      if (!orderedNodes.some(({ node }) => node.renderer === replyRenderer)) {
-        setCommentReplyAtPrefixHidden(replyRenderer, false)
-        clearCommentReplyOffpageParentLabel(replyRenderer)
-      }
-    })
     if (showGuides) {
       renderCommentReplyTreeGuides(
         component,
@@ -5042,9 +5053,8 @@ if (isElectronEnv) {
   function scheduleCommentReplyDeepLinkSettlement(reason: 'immediate' | 'hash' = 'hash') {
     if (!getCommentReplyDeepLinkId() || getCommentReplyTreeMode() === null) return
 
-    // 已在结算窗口：只做轻量刷新，避免每条回复 update 重置长定时器
+    // 单条回复的更新已经按楼层调度，不再因此重绘全页所有回复树。
     if (commentReplyDeepLinkSettleTimers.length > 0 && reason !== 'immediate') {
-      onCommentReplyDeepLinkScrollOrResize()
       return
     }
 
@@ -5086,8 +5096,8 @@ if (isElectronEnv) {
   }
 
   window.addEventListener('hashchange', () => {
+    clearCommentReplyDeepLinkSettlement()
     if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
-    else clearCommentReplyDeepLinkSettlement()
   })
   window.addEventListener('scroll', onCommentReplyDeepLinkScrollOrResize, {
     passive: true,
@@ -5207,6 +5217,8 @@ if (isElectronEnv) {
 
   const commentAiFilter = createNativeCommentAiFilterController({
     pageT,
+    extractMeta: (renderer) =>
+      extractNativeCommentMeta(renderer, renderer.localName === 'bili-comment-reply-renderer'),
     onLayoutChanged: (renderer) => {
       const repliesRenderer =
         findCommentRepliesRendererHost(renderer) ?? findCommentThreadRepliesRenderer(renderer)
@@ -5255,8 +5267,10 @@ if (isElectronEnv) {
       commentAiFilter.onNavigation()
     }
   }
-  window.addEventListener('pushstate', handleAiFilterRouteCheck)
-  window.addEventListener('replacestate', handleAiFilterRouteCheck)
+  // 页面钩子先发事件，再调用原生 history 方法；本轮结束后才能读到新地址。
+  const scheduleAiFilterRouteCheck = () => queueMicrotask(handleAiFilterRouteCheck)
+  window.addEventListener('pushstate', scheduleAiFilterRouteCheck)
+  window.addEventListener('replacestate', scheduleAiFilterRouteCheck)
   window.addEventListener('popstate', handleAiFilterRouteCheck)
 
   if (window.customElements) {
@@ -5307,38 +5321,36 @@ if (isElectronEnv) {
               }
             }
             if (name === 'bili-comment-renderer') {
-              commentAiFilter.observeRenderer(component, extractNativeCommentMeta(component, false))
+              commentAiFilter.observeRenderer(component)
             }
             if (name === 'bili-comment-thread-renderer') {
-              const rootComment = root.querySelector(
-                '#comment, bili-comment-renderer',
-              ) as HTMLElement | null
-              if (rootComment)
-                commentAiFilter.observeRenderer(
-                  rootComment,
-                  extractNativeCommentMeta(rootComment, false),
-                )
+              if (commentAiFilter.isEnabled()) {
+                const rootComment = root.querySelector(
+                  '#comment, bili-comment-renderer',
+                ) as HTMLElement | null
+                if (rootComment) commentAiFilter.observeRenderer(rootComment)
+              }
               // 删除/屏蔽回复可能让楼层组件整体重绘，之前挂在其 shadow root
               // 内的 SVG 线条会随渲染结果一并被移除；重绘完成后从当前回复容器恢复。
               const repliesRenderer = root.querySelector(
                 'bili-comment-replies-renderer',
               ) as HTMLElement | null
               if (repliesRenderer) {
-                updateCommentReplyTreeAfterRender(repliesRenderer)
+                scheduleCommentReplyTreeLayoutUpdate(repliesRenderer)
                 if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
               }
             } else if (name === 'bili-comment-replies-renderer') {
-              updateCommentReplyTreeAfterRender(component)
+              scheduleCommentReplyTreeLayoutUpdate(component)
               // 深链目标楼中楼刚挂载/更新时再结算一次
               if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
             } else if (name === 'bili-comment-box') {
               updateWidescreenCommentEmojiOverflow(component, root)
             } else if (name === 'bili-comment-reply-renderer') {
-              commentAiFilter.observeRenderer(component, extractNativeCommentMeta(component, true))
+              commentAiFilter.observeRenderer(component)
               const rootNode = component.getRootNode?.()
               const repliesRenderer = rootNode instanceof ShadowRoot ? rootNode.host : null
               if (repliesRenderer?.localName === 'bili-comment-replies-renderer') {
-                updateCommentReplyTreeAfterRender(repliesRenderer)
+                scheduleCommentReplyTreeLayoutUpdate(repliesRenderer)
                 if (getCommentReplyDeepLinkId()) scheduleCommentReplyDeepLinkSettlement('hash')
               }
             }
@@ -5441,13 +5453,7 @@ if (isElectronEnv) {
               (hostRenderer.localName === 'bili-comment-renderer' ||
                 hostRenderer.localName === 'bili-comment-reply-renderer')
             ) {
-              commentAiFilter.observeRenderer(
-                hostRenderer,
-                extractNativeCommentMeta(
-                  hostRenderer,
-                  hostRenderer.localName === 'bili-comment-reply-renderer',
-                ),
-              )
+              commentAiFilter.observeRenderer(hostRenderer)
             }
           })
         } catch (error) {
@@ -5512,33 +5518,54 @@ if (isElectronEnv) {
       if (!pageSettings) return
 
       const isFirstTime = !settingsReady
+      const previous = currentSettings
       currentSettings = pageSettings
-      localLoudness?.update({
-        enabled: pageSettings.localLoudnessEnabled,
-        target: pageSettings.localLoudnessTarget,
-        strength: pageSettings.localLoudnessStrength / 100,
-      })
+      if (
+        !previous ||
+        previous.localLoudnessEnabled !== pageSettings.localLoudnessEnabled ||
+        previous.localLoudnessTarget !== pageSettings.localLoudnessTarget ||
+        previous.localLoudnessStrength !== pageSettings.localLoudnessStrength
+      ) {
+        localLoudness?.update({
+          enabled: pageSettings.localLoudnessEnabled,
+          target: pageSettings.localLoudnessTarget,
+          strength: pageSettings.localLoudnessStrength / 100,
+        })
+      }
       localLoudness?.setAudioDelayEnabled(pageSettings.audioDelayEnabled)
       preventMobileRedirectEnabled = pageSettings.preventMobileRedirect
       if (pageSettings.observeTripleRequests) installTripleRequestHooks()
       settingsReady = true
-      commentAiFilter.updateSettings({
-        enabled: pageSettings.enableCommentAiFilter,
-        autoScan: pageSettings.commentAiFilterAutoScan,
-        displayMode: pageSettings.commentAiFilterDisplayMode,
-        includeReplies: pageSettings.commentAiFilterIncludeReplies,
-        batchSize: pageSettings.commentAiFilterBatchSize,
-        staticEnabled: pageSettings.enableCommentStaticFilter,
-        staticDisplayMode: pageSettings.commentStaticFilterDisplayMode,
-        staticIncludeReplies: pageSettings.commentStaticFilterIncludeReplies,
-        staticPresets: pageSettings.commentStaticFilterPresets,
-        staticRules: pageSettings.commentStaticFilterRules,
-      })
-      refreshCommentReplyTrees()
-      if (getCommentReplyTreeMode() === null) clearCommentReplyDeepLinkSettlement()
-      // 设置就绪后 B 站可能才开始 #reply 定位/展开
-      if (getCommentReplyDeepLinkId())
-        scheduleCommentReplyDeepLinkSettlement(isFirstTime ? 'immediate' : 'hash')
+      commentAiFilter.updateSettings(
+        {
+          enabled: pageSettings.enableCommentAiFilter,
+          autoScan: pageSettings.commentAiFilterAutoScan,
+          displayMode: pageSettings.commentAiFilterDisplayMode,
+          includeReplies: pageSettings.commentAiFilterIncludeReplies,
+          batchSize: pageSettings.commentAiFilterBatchSize,
+          staticEnabled: pageSettings.enableCommentStaticFilter,
+          staticDisplayMode: pageSettings.commentStaticFilterDisplayMode,
+          staticIncludeReplies: pageSettings.commentStaticFilterIncludeReplies,
+          staticPresets: pageSettings.commentStaticFilterPresets,
+          staticRules: pageSettings.commentStaticFilterRules,
+        },
+        previous?.language !== pageSettings.language,
+      )
+      if (
+        !previous ||
+        previous.language !== pageSettings.language ||
+        previous.enableCommentReplyTreeDisplay !== pageSettings.enableCommentReplyTreeDisplay ||
+        previous.commentReplyTreeMode !== pageSettings.commentReplyTreeMode ||
+        previous.commentReplyPaginationMode !== pageSettings.commentReplyPaginationMode ||
+        previous.enableCommentReplyTreeContainer !== pageSettings.enableCommentReplyTreeContainer ||
+        previous.commentReplyTreeContainerHeight !== pageSettings.commentReplyTreeContainerHeight
+      ) {
+        refreshCommentReplyTrees()
+        if (getCommentReplyTreeMode() === null) clearCommentReplyDeepLinkSettlement()
+        // 设置就绪后 B 站可能才开始 #reply 定位/展开
+        if (getCommentReplyDeepLinkId())
+          scheduleCommentReplyDeepLinkSettlement(isFirstTime ? 'immediate' : 'hash')
+      }
       resolveSettingsReady?.()
       resolveSettingsReady = null
     }

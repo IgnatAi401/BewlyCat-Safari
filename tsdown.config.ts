@@ -56,9 +56,6 @@ const sharedConfig: UserConfig = {
   minify: isDev ? false : { compress: true, mangle: false },
   outputOptions: {
     codeSplitting: false,
-    // Safari：扩展背景页按浏览器默认编码（中文系统为 GBK）读取后台脚本，非 ASCII 字符会吞掉相邻的
-    // 引号或反引号导致语法错误，整个后台无法启动。转义为 \uXXXX（与此前 tsup/esbuild 的默认行为一致）。
-    ...(isSafari ? { charset: 'ascii' as const } : {}),
   },
 }
 
@@ -69,6 +66,17 @@ export function createTsdownConfigs(): UserConfig[] {
     ...sharedConfig,
     name,
     entry,
+    ...(isSafari && name === 'background'
+      ? {
+          // Safari 在简体中文等区域设置下加载 background.scripts 时可能按 GB18030 解码，
+          // 导致非 ASCII 字符（如 `…`）吞掉后续语法字符而报错；仅对 Safari 后台入口输出纯 ASCII。
+          outputOptions: {
+            codeSplitting: false,
+            charset: 'ascii',
+            comments: false,
+          },
+        }
+      : {}),
     plugins: [createLicensePlugin(name), createReportPlugin(name)],
   }))
 }
